@@ -1,0 +1,24 @@
+version: 0.2
+
+phases:
+  install:
+    runtime-versions:
+      python: 3.9
+    commands:
+      - pip install cfn-lint awscli
+      - echo "Install complete"
+  pre_build:
+    commands:
+      - echo "Validating CloudFormation template..."
+      - cfn-lint infra/s3-stack.yaml || true    # lint (non-blocking for demo). Remove '|| true' to fail build on lint errors
+  build:
+    commands:
+      - echo "Packaging (if template has local artifacts) and preparing artifacts..."
+      # if you had Lambda code or local assets referred by template, you'd run aws cloudformation package
+      - cp infra/s3-stack.yaml packaged-template.yaml
+  post_build:
+    commands:
+      - echo "Build completed"
+artifacts:
+  files:
+    - packaged-template.yaml

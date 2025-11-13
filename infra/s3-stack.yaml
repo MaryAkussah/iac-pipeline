@@ -1,0 +1,86 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  S3 bucket stack for demo pipeline.
+  Optional: can deploy (or call) Trend Micro Cloud One File Storage Security nested stack if TemplateURL provided.
+
+Parameters:
+  BucketName:
+    Type: String
+    Description: Name of the S3 bucket to create (must be globally unique)
+  DeployCloudOneStack:
+    Type: String
+    AllowedValues: [ "Yes", "No" ]
+    Default: "No"
+    Description: If Yes, the template will create a nested stack using the Cloud One template URL
+  CloudOneTemplateURL:
+    Type: String
+    Default: ""
+    Description: (Optional) Template URL for Cloud One File Storage Security stack (if DeployCloudOneStack = Yes)
+  CloudOneApiKey:
+    Type: String
+    NoEcho: true
+    Default: ""
+    Description: Cloud One API Key (required if DeployCloudOneStack = Yes). Keep secret.
+
+Resources:
+  DemoS3Bucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Ref BucketName
+      VersioningConfiguration:
+        Status: Enabled
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      LifecycleConfiguration:
+        Rules:
+          - Status: Enabled
+            NoncurrentVersionExpirationInDays: 30
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+
+  S3BucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref DemoS3Bucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: AllowOnlySecureTransport
+            Effect: Deny
+            Principal: '*'
+            Action: 's3:*'
+            Resource:
+              - !Sub '${DemoS3Bucket.Arn}'
+              - !Sub '${DemoS3Bucket.Arn}/*'
+            Condition:
+              Bool:
+                aws:SecureTransport: false
+
+  # Optional nested stack for Cloud One File Storage Security (Trend Micro) — only created if DeployCloudOneStack = Yes
+  CloudOneStack:
+    Type: AWS::CloudFormation::Stack
+    Condition: UseCloudOne
+    Properties:
+      TemplateURL: !Ref CloudOneTemplateURL
+      Parameters:
+        # The exact parameter names depend on the Cloud One template.
+        # Example placeholders — check the Cloud One template docs for actual parameter names.
+        CloudOneApiKey: !Ref CloudOneApiKey
+        BucketToProtect: !Ref BucketName
+
+Conditions:
+  UseCloudOne: !Equals [ !Ref DeployCloudOneStack, "Yes" ]
+
+Outputs:
+  BucketName:
+    Description: The created bucket name
+    Value: !Ref DemoS3Bucket
+
+  BucketArn:
+    Description: The created bucket ARN
+    Value: !GetAtt DemoS3Bucket.Arn
